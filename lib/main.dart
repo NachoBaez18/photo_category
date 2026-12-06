@@ -4,7 +4,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
-import 'dart:convert';
+import 'library_store.dart';
 
 void main() => runApp(const PhotoApp());
 class PhotoApp extends StatelessWidget {
@@ -28,6 +28,7 @@ class _LibraryPageState extends State<LibraryPage> {
   final categories = <Map<String,dynamic>>[];
   final icons = [Icons.folder, Icons.favorite, Icons.work, Icons.flight, Icons.description, Icons.pets, Icons.restaurant, Icons.school];
   Directory? root;
+  LibraryStore? store;
   String? active;
   final selected = <String>{};
   bool busy = true;
@@ -37,18 +38,13 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> load() async {
     try {
       root = await getApplicationDocumentsDirectory();
-      final f = File('${root!.path}/library.json');
-      if (await f.exists()) {
-        categories.addAll((jsonDecode(await f.readAsString()) as List).map((e) => Map<String,dynamic>.from(e as Map)));
-      }
+      store = LibraryStore(File('${root!.path}/library.sqlite'));
+      categories.addAll(await store!.load(File('${root!.path}/library.json')));
     } catch (e) { error = 'No se pudo abrir la biblioteca: $e'; }
     if (mounted) setState(() => busy = false);
   }
   Future<void> save() async {
-    final f = File('${root!.path}/library.json');
-    final tmp = File('${f.path}.tmp');
-    await tmp.writeAsString(jsonEncode(categories), flush: true);
-    await tmp.rename(f.path);
+    await store!.save(categories);
   }
   Map<String,dynamic>? get current {
     for (final c in categories) { if (c['id'] == active) return c; }
