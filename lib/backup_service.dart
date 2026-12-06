@@ -57,7 +57,7 @@ class BackupService {
     final ids = <String>{};
     for (final raw in data['categories'] as List) {
       final c = Map<String, dynamic>.from(raw as Map);
-      if (c['id'] is! String || !ids.add(c['id'] as String) || c['name'] is! String || (c['name'] as String).trim().isEmpty || c['icon'] is! int || (c['icon'] as int) < 0 || (c['icon'] as int) > 7) throw const FormatException('Categoría inválida');
+      if (c['id'] is! String || !ids.add(c['id'] as String) || c['name'] is! String || (c['name'] as String).trim().isEmpty || c['icon'] is! int || (c['icon'] as int) < 0 || (c['icon'] as int) > 19) throw const FormatException('Categoría inválida');
       for (final name in (c['photos'] as List).cast<String>()) {
         if (!_safeName.hasMatch(name) || photos.containsKey(name)) throw const FormatException('Foto inválida o duplicada');
         final entry = entries['photos/$name'];
