@@ -33,9 +33,39 @@ class _LibraryPageState extends State<LibraryPage> {
   String? active;
   final selected = <String>{};
   String query = '';
+  DateTimeRange? dateFilter;
+  final palette = [Colors.indigo, Colors.teal, Colors.pink, Colors.orange, Colors.blue, Colors.purple, Colors.green, Colors.brown];
   bool newestFirst = true;
   List<Map<String,dynamic>> get visibleCategories => categories.where((c) => (c['name'] as String).toLowerCase().contains(query.toLowerCase())).toList();
-  List<dynamic> get visiblePhotos => newestFirst ? photos.reversed.toList() : photos.toList();
+  List<dynamic> get visiblePhotos {
+    final filtered = photos.where((n) {
+      final range = dateFilter;
+      if (range == null) return true;
+      final stamp = int.tryParse((n as String).split('.').first.split('_').last);
+      if (stamp == null) return false;
+      final date = DateUtils.dateOnly(DateTime.fromMicrosecondsSinceEpoch(stamp));
+      return !date.isBefore(range.start) && !date.isAfter(range.end);
+    }).toList();
+    return newestFirst ? filtered.reversed.toList() : filtered;
+  }
+  Future<void> filterDates() async {
+    final range = await showDateRangePicker(context: context, firstDate: DateTime(2000), lastDate: DateTime.now(), initialDateRange: dateFilter);
+    if (range != null && mounted) setState(() { dateFilter = range; selected.clear(); });
+  }
+  Future<void> storageInfo() async {
+    await run(() async {
+      var bytes = 0;
+      var count = 0;
+      for (final c in categories) {
+        for (final n in (c['photos'] as List).cast<String>()) {
+          final file = File(pathFor(n));
+          if (await file.exists()) { bytes += await file.length(); count++; }
+        }
+      }
+      if (!mounted) return;
+      await showDialog<void>(context: context, builder: (ctx) => AlertDialog(title: const Text('Almacenamiento de fotos'), content: Text('$count fotografías · ${(bytes / 1048576).toStringAsFixed(2)} MB'), actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cerrar'))]));
+    });
+  }
   bool busy = true;
   String? error;
   @override
@@ -67,19 +97,22 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> edit([Map<String,dynamic>? category]) async {
     final controller = TextEditingController(text: category?['name'] as String? ?? '');
     int chosen = category?['icon'] as int? ?? 0;
+    int color = category?['color'] as int? ?? 0;
     final ok = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, update) => AlertDialog(
       title: Text(category == null ? 'Nueva categoría' : 'Editar categoría'),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
         TextField(controller: controller, autofocus: true, maxLength: 60, decoration: const InputDecoration(labelText: 'Nombre')),
         Wrap(children: List.generate(icons.length, (i) => ChoiceChip(label: Icon(icons[i]), selected: chosen == i, onSelected: (_) => update(() => chosen = i)))),
+        const Text('Color'),
+        Wrap(children: List.generate(palette.length, (i) => ChoiceChip(label: Icon(Icons.circle, color: palette[i]), selected: color == i, onSelected: (_) => update(() => color = i)))),
       ]),
       actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')), FilledButton(onPressed: () { if (controller.text.trim().isNotEmpty) Navigator.pop(ctx, true); }, child: const Text('Guardar'))],
     )));
     final name = controller.text.trim(); controller.dispose();
     if (ok != true || !mounted) return;
     await run(() async {
-      if (category == null) { categories.add({'id': DateTime.now().microsecondsSinceEpoch.toString(), 'name': name, 'icon': chosen, 'photos': <String>[]}); }
-      else { category['name'] = name; category['icon'] = chosen; }
+      if (category == null) { categories.add({'id': DateTime.now().microsecondsSinceEpoch.toString(), 'name': name, 'icon': chosen, 'color': color, 'photos': <String>[]}); }
+      else { category['name'] = name; category['icon'] = chosen; category['color'] = color; }
       await save();
     });
   }
@@ -177,7 +210,7 @@ class _LibraryPageState extends State<LibraryPage> {
         for (final name in created) { await File(pathFor(name)).delete(); }
         rethrow;
       }
-      categories.clear(); categories.addAll(backup.categories); active = null; selected.clear();
+      categories.clear(); categories.addAll(backup.categories); active = null; selected.clear(); dateFilter = null;
       for (final name in old) {
         try { final file = File(pathFor(name)); if (await file.exists()) await file.delete(); } on FileSystemException { /* Keep orphan rather than risk restored data. */ }
       }
@@ -188,11 +221,12 @@ class _LibraryPageState extends State<LibraryPage> {
   Widget build(BuildContext context) {
     final c = current;
     return Scaffold(
-      appBar: AppBar(leading: c == null ? null : IconButton(icon: const Icon(Icons.arrow_back), onPressed: busy ? null : () => setState(() { active = null; selected.clear(); })), title: Text(c == null ? 'Mis categorías' : selected.isEmpty ? c['name'] as String : '${selected.length} seleccionadas'), actions: c == null ? [IconButton(tooltip: 'Buscar categorías', onPressed: busy ? null : searchCategories, icon: const Icon(Icons.search)), PopupMenuButton<String>(enabled: !busy && error == null, tooltip: 'Copias de seguridad', onSelected: (v) { if (v == 'export') { exportBackup(); } else { restoreBackup(); } }, itemBuilder: (_) => const [PopupMenuItem(value: 'export', child: Text('Exportar respaldo')), PopupMenuItem(value: 'restore', child: Text('Restaurar respaldo'))])] : [
+      appBar: AppBar(leading: c == null ? null : IconButton(icon: const Icon(Icons.arrow_back), onPressed: busy ? null : () => setState(() { active = null; selected.clear(); })), title: Text(c == null ? 'Mis categorías' : selected.isEmpty ? c['name'] as String : '${selected.length} seleccionadas'), actions: c == null ? [IconButton(tooltip: 'Almacenamiento', onPressed: busy ? null : storageInfo, icon: const Icon(Icons.storage)), IconButton(tooltip: 'Buscar categorías', onPressed: busy ? null : searchCategories, icon: const Icon(Icons.search)), PopupMenuButton<String>(enabled: !busy && error == null, tooltip: 'Copias de seguridad', onSelected: (v) { if (v == 'export') { exportBackup(); } else { restoreBackup(); } }, itemBuilder: (_) => const [PopupMenuItem(value: 'export', child: Text('Exportar respaldo')), PopupMenuItem(value: 'restore', child: Text('Restaurar respaldo'))])] : [
+        IconButton(tooltip: dateFilter == null ? 'Filtrar por fecha de incorporación' : 'Quitar filtro de fecha', onPressed: busy ? null : dateFilter == null ? filterDates : () => setState(() { dateFilter = null; selected.clear(); }), icon: Icon(dateFilter == null ? Icons.date_range : Icons.filter_alt_off)),
         IconButton(tooltip: 'Cambiar orden de fotos', onPressed: busy ? null : () => setState(() => newestFirst = !newestFirst), icon: const Icon(Icons.sort)),
         if (selected.isNotEmpty && categories.length > 1) IconButton(tooltip: 'Mover seleccionadas', onPressed: busy ? null : moveSelected, icon: const Icon(Icons.drive_file_move_outline)),
         IconButton(tooltip: 'Exportar categoría', onPressed: busy ? null : () => exportBackup(c), icon: const Icon(Icons.archive_outlined)),
-        IconButton(tooltip: 'Seleccionar todo', onPressed: busy ? null : () => setState(() => selected.addAll(photos.cast<String>())), icon: const Icon(Icons.select_all)),
+        IconButton(tooltip: 'Seleccionar todo', onPressed: busy ? null : () => setState(() => selected.addAll(visiblePhotos.cast<String>())), icon: const Icon(Icons.select_all)),
         IconButton(tooltip: 'Compartir', onPressed: busy ? null : share, icon: const Icon(Icons.share)),
         if (selected.isNotEmpty) IconButton(tooltip: 'Eliminar', onPressed: busy ? null : removePhotos, icon: const Icon(Icons.delete_outline)),
       ]),
@@ -200,10 +234,10 @@ class _LibraryPageState extends State<LibraryPage> {
         visibleCategories.isEmpty ? Center(child: Text(query.isEmpty ? 'Crea tu primera categoría' : 'No hay categorías que coincidan')) : GridView.builder(padding: const EdgeInsets.all(16), gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, crossAxisSpacing: 12, mainAxisSpacing: 12, childAspectRatio: 1.25), itemCount: visibleCategories.length, itemBuilder: (ctx,i) {
           final item = visibleCategories[i];
           return Card(child: InkWell(onTap: () => setState(() => active = item['id'] as String), child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [Icon(icons[item['icon'] as int], size: 30), const Spacer(), PopupMenuButton<String>(onSelected: (v) { if(v == 'edit') { edit(item); } else { removeCategory(item); } }, itemBuilder: (_) => const [PopupMenuItem(value:'edit',child:Text('Editar')),PopupMenuItem(value:'delete',child:Text('Eliminar'))])]),
+            Row(children: [Icon(icons[item['icon'] as int], size: 30, color: palette[(item['color'] as int? ?? 0).clamp(0, palette.length - 1).toInt()]), const Spacer(), PopupMenuButton<String>(onSelected: (v) { if(v == 'edit') { edit(item); } else { removeCategory(item); } }, itemBuilder: (_) => const [PopupMenuItem(value:'edit',child:Text('Editar')),PopupMenuItem(value:'delete',child:Text('Eliminar'))])]),
             const Spacer(), Text(item['name'] as String, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium), Text('${(item['photos'] as List).length} fotos'),
           ]))));
-        }) : photos.isEmpty ? const Center(child: Text('Agrega fotografías a esta categoría')) : GridView.builder(padding: const EdgeInsets.all(8), gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, crossAxisSpacing: 4, mainAxisSpacing: 4), itemCount: photos.length, itemBuilder: (ctx,i) {
+        }) : visiblePhotos.isEmpty ? Center(child: Text(dateFilter == null ? 'Agrega fotografías a esta categoría' : 'No hay fotos en estas fechas')) : GridView.builder(padding: const EdgeInsets.all(8), gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, crossAxisSpacing: 4, mainAxisSpacing: 4), itemCount: visiblePhotos.length, itemBuilder: (ctx,i) {
           final name = visiblePhotos[i] as String;
           void toggle() => setState(() { if (!selected.add(name)) selected.remove(name); });
           return GestureDetector(onLongPress: toggle, onTap: () { if (selected.isNotEmpty) { toggle(); } else { Navigator.push(context, MaterialPageRoute<void>(builder: (_) => Scaffold(appBar: AppBar(), body: Center(child: InteractiveViewer(child: Image.file(File(pathFor(name)))))))); } }, child: Stack(fit: StackFit.expand, children: [
