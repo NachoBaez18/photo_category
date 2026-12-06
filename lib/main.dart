@@ -27,7 +27,7 @@ class LibraryPage extends StatefulWidget {
 }
 class _LibraryPageState extends State<LibraryPage> {
   final categories = <Map<String,dynamic>>[];
-  final icons = [Icons.folder, Icons.favorite, Icons.work, Icons.flight, Icons.description, Icons.pets, Icons.restaurant, Icons.school];
+  final icons = [Icons.folder, Icons.favorite, Icons.work, Icons.flight, Icons.description, Icons.pets, Icons.restaurant, Icons.school, Icons.card_giftcard, Icons.child_friendly, Icons.celebration, Icons.local_florist, Icons.business_center, Icons.business, Icons.water_drop, Icons.wine_bar, Icons.church, Icons.cake, Icons.favorite_border, Icons.volunteer_activism];
   Directory? root;
   LibraryStore? store;
   String? active;
@@ -100,12 +100,12 @@ class _LibraryPageState extends State<LibraryPage> {
     int color = category?['color'] as int? ?? 0;
     final ok = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, update) => AlertDialog(
       title: Text(category == null ? 'Nueva categoría' : 'Editar categoría'),
-      content: Column(mainAxisSize: MainAxisSize.min, children: [
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
         TextField(controller: controller, autofocus: true, maxLength: 60, decoration: const InputDecoration(labelText: 'Nombre')),
         Wrap(children: List.generate(icons.length, (i) => ChoiceChip(label: Icon(icons[i]), selected: chosen == i, onSelected: (_) => update(() => chosen = i)))),
         const Text('Color'),
         Wrap(children: List.generate(palette.length, (i) => ChoiceChip(label: Icon(Icons.circle, color: palette[i]), selected: color == i, onSelected: (_) => update(() => color = i)))),
-      ]),
+      ])),
       actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')), FilledButton(onPressed: () { if (controller.text.trim().isNotEmpty) Navigator.pop(ctx, true); }, child: const Text('Guardar'))],
     )));
     final name = controller.text.trim(); controller.dispose();
