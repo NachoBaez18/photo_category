@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
+import 'package:archive/archive_io.dart' show ZipFileEncoder;
 import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
 
@@ -8,28 +8,39 @@ class BackupService {
   static final _safeName = RegExp(r'^photo_[0-9]+\.[a-zA-Z0-9]*$');
 
   static Future<bool> export(Directory root, List<Map<String, dynamic>> categories) async {
-    final archive = Archive();
-    final manifest = utf8.encode(jsonEncode({'version': 1, 'categories': categories}));
-    archive.addFile(ArchiveFile('metadata.json', manifest.length, manifest));
-    final names = <String>{};
-    for (final category in categories) {
-      for (final name in (category['photos'] as List).cast<String>()) {
-        if (!_safeName.hasMatch(name)) throw const FormatException('Nombre de foto inválido');
-        if (!names.add(name)) continue;
-        final bytes = await File('${root.path}/$name').readAsBytes();
-        archive.addFile(ArchiveFile('photos/$name', bytes.length, bytes));
-      }
-    }
-    final bytes = ZipEncoder().encode(archive);
-    final stamp = DateTime.now().toIso8601String().replaceAll(':', '-');
-    final result = await FilePicker.platform.saveFile(
-      dialogTitle: 'Guardar respaldo',
-      fileName: 'photo_category_$stamp.zip',
-      type: FileType.custom,
-      allowedExtensions: ['zip'],
-      bytes: Uint8List.fromList(bytes),
-    );
-    return result != null;
+    final temp = await Directory.systemTemp.createTemp('photo_backup_');
+    try {
+      final manifest = File('${temp.path}/metadata.json');
+      await manifest.writeAsString(jsonEncode({'version': 1, 'categories': categories}));
+      final zip = File('${temp.path}/backup.zip');
+      final encoder = ZipFileEncoder();
+      encoder.create(zip.path);
+      try {
+        encoder.addFile(manifest, 'metadata.json');
+        final names = <String>{};
+        var total = await manifest.length();
+        for (final category in categories) {
+          for (final name in (category['photos'] as List).cast<String>()) {
+            if (!_safeName.hasMatch(name)) throw const FormatException('Nombre de foto inválido');
+            if (!names.add(name)) continue;
+            final file = File('${root.path}/$name');
+            total += await file.length();
+            if (total > 500 * 1024 * 1024) throw const FormatException('Selecciona menos fotografías o exporta por categoría');
+            encoder.addFile(file, 'photos/$name');
+          }
+        }
+      } finally { encoder.close(); }
+      if (await zip.length() > 250 * 1024 * 1024) throw const FormatException('Exporta por categoría para reducir el tamaño del respaldo');
+      final stamp = DateTime.now().toIso8601String().replaceAll(':', '-');
+      final result = await FilePicker.platform.saveFile(
+        dialogTitle: 'Guardar respaldo',
+        fileName: 'photo_category_$stamp.zip',
+        type: FileType.custom,
+        allowedExtensions: ['zip'],
+        bytes: await zip.readAsBytes(),
+      );
+      return result != null;
+    } finally { await temp.delete(recursive: true); }
   }
 
   static Future<BackupImport?> pick() async {
@@ -64,6 +75,8 @@ class BackupService {
         if (entry == null) throw const FormatException('Falta una fotografía');
         photos[name] = entry;
       }
+      final color = c['color'];
+      if (color != null && (color is! int || color < 0 || color > 7)) throw const FormatException('Color inválido');
       categories.add(c);
     }
     return BackupImport(categories, photos);
@@ -80,11 +93,13 @@ class BackupImport {
     final created = <String>[];
     final mapping = <String, String>{};
     try {
-      var counter = DateTime.now().microsecondsSinceEpoch;
-      for (final entry in photos.entries) {
+            for (final entry in photos.entries) {
         String name;
-        do { name = 'photo_${counter++}.${entry.key.split('.').last}'; }
-        while (await File('${root.path}/$name').exists());
+        name = entry.key;
+        var stamp = int.parse(name.split('.').first.split('_').last);
+        while (await File('${root.path}/$name').exists()) {
+          name = 'photo_${++stamp}.${entry.key.split('.').last}';
+        }
         created.add(name);
         await File('${root.path}/$name').writeAsBytes(entry.value.content as List<int>, flush: true);
         mapping[entry.key] = name;
