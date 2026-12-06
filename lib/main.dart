@@ -7,6 +7,15 @@ import 'package:share_plus/share_plus.dart';
 import 'library_store.dart';
 import 'backup_service.dart';
 
+ThemeData photoTheme(Brightness brightness) {
+  final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFF6954AD), brightness: brightness);
+  return ThemeData(useMaterial3: true, colorScheme: scheme,
+    scaffoldBackgroundColor: brightness == Brightness.light ? const Color(0xFFF8F7FC) : scheme.surface,
+    appBarTheme: AppBarTheme(backgroundColor: brightness == Brightness.light ? const Color(0xFFF8F7FC) : scheme.surface, elevation: 0, scrolledUnderElevation: 0),
+    inputDecorationTheme: InputDecorationTheme(filled: true, fillColor: scheme.surfaceContainerHighest, border: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none)),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(backgroundColor: scheme.primary, foregroundColor: scheme.onPrimary, shape: const StadiumBorder()),
+  );
+}
 void main() => runApp(const PhotoApp());
 class PhotoApp extends StatelessWidget {
   const PhotoApp({super.key});
@@ -15,8 +24,8 @@ class PhotoApp extends StatelessWidget {
     title: 'Photo Category', debugShowCheckedModeBanner: false,
     locale: const Locale('es'), supportedLocales: const [Locale('es')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    theme: ThemeData(colorSchemeSeed: Colors.indigo, useMaterial3: true),
-    darkTheme: ThemeData(colorSchemeSeed: Colors.indigo, brightness: Brightness.dark, useMaterial3: true),
+    theme: photoTheme(Brightness.light),
+    darkTheme: photoTheme(Brightness.dark),
     home: const LibraryPage(),
   );
 }
@@ -138,7 +147,7 @@ class _LibraryPageState extends State<LibraryPage> {
     final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (ctx) => StatefulBuilder(builder: (ctx, update) => Scaffold(
       appBar: AppBar(title: Text(category == null ? 'Nueva categoría' : 'Editar categoría')),
       body: SafeArea(child: ListView(padding: const EdgeInsets.all(20), children: [
-        TextField(controller: controller, maxLength: 60, decoration: const InputDecoration(labelText: 'Nombre de categoría', border: OutlineInputBorder())),
+        TextField(controller: controller, maxLength: 60, decoration: const InputDecoration(labelText: 'Nombre de categoría')),
         const SizedBox(height: 20), Text('Icono', style: Theme.of(ctx).textTheme.titleLarge),
         Wrap(spacing: 8, runSpacing: 8, children: List.generate(icons.length, (i) => ChoiceChip(label: Icon(icons[i], color: palette[color]), selected: chosen == i, onSelected: (_) => update(() => chosen = i)))),
         const SizedBox(height: 24), Text('Color', style: Theme.of(ctx).textTheme.titleLarge),
@@ -259,10 +268,17 @@ class _LibraryPageState extends State<LibraryPage> {
   @override
   Widget build(BuildContext context) {
     final c = current;
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
         leading: c == null ? null : IconButton(icon: const Icon(Icons.arrow_back), onPressed: busy ? null : () => setState(() { active = null; selected.clear(); dateFilter = null; })),
-        title: Text(c == null ? 'Mis categorías' : c['name'] as String, maxLines: 2, overflow: TextOverflow.ellipsis),
+        title: c == null ? Row(children: [
+          Container(width: 42, height: 42, padding: const EdgeInsets.all(7), decoration: BoxDecoration(color: const Color(0xFF29263D), borderRadius: BorderRadius.circular(12)), child: const Column(children: [
+            Expanded(child: Row(children: [Expanded(child: Icon(Icons.image, color: Color(0xFFC7B6F4), size: 13)), Expanded(child: Icon(Icons.circle, color: Color(0xFFF4BBD0), size: 13))])),
+            Expanded(child: Row(children: [Expanded(child: Icon(Icons.add, color: Color(0xFFA9DCCD), size: 13)), Expanded(child: Icon(Icons.image, color: Color(0xFFF5D59C), size: 13))])),
+          ])),
+          const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Photo Category', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 20)), Text('Tu galería, organizada.', style: Theme.of(context).textTheme.bodySmall)])),
+        ]) : null,
         toolbarHeight: 72,
         actions: [PopupMenuButton<String>(enabled: !busy && error == null, onSelected: (v) {
           switch (v) {
@@ -287,15 +303,25 @@ class _LibraryPageState extends State<LibraryPage> {
       ),
       body: error != null ? Center(child: Text(error!)) : busy ? const Center(child: CircularProgressIndicator()) : c == null ?
         Column(children: [
-          Padding(padding: const EdgeInsets.fromLTRB(16,8,16,4), child: TextFormField(initialValue: query, onChanged: (v) => setState(() => query = v), decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Buscar categorías', border: OutlineInputBorder()))),
+          Container(margin: const EdgeInsets.fromLTRB(16,8,16,12), padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: scheme.surfaceContainerLow, borderRadius: BorderRadius.circular(24)), child: Row(children: [
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Categorías'), Text('${categories.length}', style: Theme.of(context).textTheme.headlineMedium)])),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Fotografías'), Text('${categories.fold<int>(0, (n, item) => n + (item['photos'] as List).length)}', style: Theme.of(context).textTheme.headlineMedium)])),
+            Icon(Icons.collections_outlined, color: scheme.primary, size: 32),
+          ])),
+          Padding(padding: const EdgeInsets.fromLTRB(16,8,16,4), child: TextFormField(initialValue: query, onChanged: (v) => setState(() => query = v), decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Buscar categorías...'))),
+          Padding(padding: const EdgeInsets.fromLTRB(16,12,16,0), child: Align(alignment: Alignment.centerLeft, child: Text('Mis categorías', style: Theme.of(context).textTheme.titleLarge))),
           Expanded(child: visibleCategories.isEmpty ? Center(child: Text(query.isEmpty ? 'Crea tu primera categoría' : 'No hay categorías que coincidan')) : GridView.builder(padding: const EdgeInsets.all(16), gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, crossAxisSpacing: 12, mainAxisSpacing: 12, childAspectRatio: 0.85), itemCount: visibleCategories.length, itemBuilder: (ctx,i) {
           final item = visibleCategories[i];
-          return Card(child: InkWell(onTap: () => setState(() { active = item['id'] as String; dateFilter = null; selected.clear(); }), child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [Icon(icons[item['icon'] as int], size: 30, color: palette[(item['color'] as int? ?? 0).clamp(0, palette.length - 1).toInt()]), const Spacer(), PopupMenuButton<String>(onSelected: (v) { if(v == 'edit') { edit(item); } else { removeCategory(item); } }, itemBuilder: (_) => const [PopupMenuItem(value:'edit',child:Text('Editar')),PopupMenuItem(value:'delete',child:Text('Eliminar'))])]),
+          final tint = palette[(item['color'] as int? ?? 0).clamp(0, palette.length - 1).toInt()];
+          return Card(elevation: 0, color: Color.alphaBlend(tint.withValues(alpha: 0.13), scheme.surface), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)), clipBehavior: Clip.antiAlias, child: InkWell(onTap: () => setState(() { active = item['id'] as String; dateFilter = null; selected.clear(); }), child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [Container(width: 44, height: 44, decoration: BoxDecoration(color: scheme.surface, borderRadius: BorderRadius.circular(14)), child: Icon(icons[item['icon'] as int], size: 26, color: tint)), const Spacer(), PopupMenuButton<String>(onSelected: (v) { if(v == 'edit') { edit(item); } else { removeCategory(item); } }, itemBuilder: (_) => const [PopupMenuItem(value:'edit',child:Text('Editar')),PopupMenuItem(value:'delete',child:Text('Eliminar'))])]),
             const Spacer(), Text(item['name'] as String, maxLines: 3, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium), Text('${(item['photos'] as List).length} fotos'),
           ]))));
         }))]) : Column(children: [
+          Padding(padding: const EdgeInsets.fromLTRB(16,0,16,12), child: Row(children: [Container(width: 54, height: 54, decoration: BoxDecoration(color: scheme.secondaryContainer, borderRadius: BorderRadius.circular(18)), child: Icon(icons[c['icon'] as int], color: palette[(c['color'] as int? ?? 0).clamp(0, palette.length - 1).toInt()], size: 30)), const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(c['name'] as String, style: Theme.of(context).textTheme.headlineSmall), Text('${photos.length} fotografías')]))])),
           Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Wrap(spacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            if (selected.isEmpty) ActionChip(avatar: const Icon(Icons.calendar_today, size: 18), label: Text(dateFilter == null ? 'Fecha' : 'Quitar filtro'), onPressed: dateFilter == null ? filterDates : () => setState(() { dateFilter = null; selected.clear(); })),
+            if (selected.isEmpty) ActionChip(avatar: const Icon(Icons.sort, size: 18), label: const Text('Ordenar'), onPressed: () => setState(() => newestFirst = !newestFirst)),
             if (selected.isNotEmpty) Text('${selected.length} seleccionadas'),
             IconButton(tooltip: 'Seleccionar todo', onPressed: () => setState(() => selected.addAll(visiblePhotos.cast<String>())), icon: const Icon(Icons.select_all)),
             IconButton(tooltip: 'Compartir', onPressed: share, icon: const Icon(Icons.share)),
@@ -306,15 +332,15 @@ class _LibraryPageState extends State<LibraryPage> {
           Expanded(child: visiblePhotos.isEmpty ? Center(child: Text(dateFilter == null ? 'Agrega fotografías a esta categoría' : 'No hay fotos en estas fechas')) : GridView.builder(padding: const EdgeInsets.all(8), gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, crossAxisSpacing: 4, mainAxisSpacing: 4), itemCount: visiblePhotos.length, itemBuilder: (ctx,i) {
           final name = visiblePhotos[i] as String;
           void toggle() => setState(() { if (!selected.add(name)) selected.remove(name); });
-          return GestureDetector(onLongPress: toggle, onTap: () { if (selected.isNotEmpty) { toggle(); } else { Navigator.push(context, MaterialPageRoute<void>(builder: (_) => Scaffold(appBar: AppBar(), body: Center(child: InteractiveViewer(child: Image.file(File(pathFor(name)))))))); } }, child: Stack(fit: StackFit.expand, children: [
+          return ClipRRect(borderRadius: BorderRadius.circular(12), child: GestureDetector(onLongPress: toggle, onTap: () { if (selected.isNotEmpty) { toggle(); } else { Navigator.push(context, MaterialPageRoute<void>(builder: (_) => Scaffold(appBar: AppBar(), body: Center(child: InteractiveViewer(child: Image.file(File(pathFor(name)))))))); } }, child: Stack(fit: StackFit.expand, children: [
             Image.file(File(pathFor(name)), fit: BoxFit.cover, cacheWidth: 400, errorBuilder: (_,__,___) => const Icon(Icons.broken_image)),
             if (selected.contains(name)) const Align(alignment: Alignment.topRight, child: Icon(Icons.check_circle, color: Colors.lightBlueAccent)),
-          ]));
+          ])));
         }))]),
       floatingActionButton: busy || error != null ? null : FloatingActionButton.extended(onPressed: c == null ? () => edit() : () => showModalBottomSheet<void>(context: context, builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
         ListTile(leading: const Icon(Icons.camera_alt), title: const Text('Tomar fotografía'), onTap: () { Navigator.pop(ctx); add(true); }),
         ListTile(leading: const Icon(Icons.photo_library), title: const Text('Importar desde galería'), onTap: () { Navigator.pop(ctx); add(false); }),
-      ]))), icon: const Icon(Icons.add), label: Text(c == null ? 'Categoría' : 'Fotos')),
+      ]))), icon: const Icon(Icons.add), label: Text(c == null ? 'Nueva categoría' : 'Agregar fotos')),
     );
   }
 }
