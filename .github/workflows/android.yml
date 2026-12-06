@@ -26,6 +26,27 @@ jobs:
             flutter create --platforms=android --org com.nachobaez --project-name photo_category "$tmp/photo_category"
             cp -r "$tmp/photo_category/android" .
           fi
+      - name: Apply Photo Category launcher icon
+        run: |
+          python3 -m pip install --user Pillow
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw
+          from pathlib import Path
+          im = Image.new('RGB', (400,400), '#29263D')
+          d = ImageDraw.Draw(im)
+          for x,y,c in [(80,80,'#C7B6F4'),(212,80,'#F4BBD0'),(80,212,'#A9DCCD'),(212,212,'#F5D59C')]:
+              d.rounded_rectangle((x,y,x+108,y+108),radius=32,fill=c)
+          dark='#29263D'
+          d.polygon([(100,160),(132,116),(168,160)],fill=dark)
+          d.ellipse((236,104,292,160),fill=dark)
+          d.line((112,264,156,264),fill=dark,width=16)
+          d.line((134,242,134,286),fill=dark,width=16)
+          d.polygon([(232,292),(264,244),(300,292)],fill=dark)
+          for density,size in [('mdpi',48),('hdpi',72),('xhdpi',96),('xxhdpi',144),('xxxhdpi',192)]:
+              path=Path('android/app/src/main/res') / ('mipmap-'+density)
+              path.mkdir(parents=True,exist_ok=True)
+              im.resize((size,size),Image.Resampling.LANCZOS).save(path/'ic_launcher.png')
+          PY
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - name: Run tests if present
