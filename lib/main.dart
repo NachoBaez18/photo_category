@@ -76,7 +76,44 @@ class _LibraryPageState extends State<LibraryPage> {
       store = LibraryStore(File('${root!.path}/library.sqlite'));
       categories.addAll(await store!.load(File('${root!.path}/library.json')));
     } catch (e) { error = 'No se pudo abrir la biblioteca: $e'; }
-    if (mounted) setState(() => busy = false);
+    if (mounted) {
+      setState(() => busy = false);
+      if (error == null) {
+        final marker = File(pathFor('tutorial_v1.done'));
+        if (!await marker.exists() && mounted) await showTutorial();
+      }
+    }
+  }
+  Future<void> showTutorial() async {
+    final steps = <(IconData, String, String)>[
+      (Icons.folder_open, 'Organiza tus trabajos', 'Crea categorías con nombres, iconos y colores. Por ejemplo: Baby shower, Bautismo o Bouquets.'),
+      (Icons.add_a_photo, 'Agrega fotografías', 'Abre una categoría y utiliza la cámara o importa varias fotos de la galería. Se guardan copias privadas sin compresión adicional.'),
+      (Icons.touch_app, 'Selecciona y comparte', 'Mantén presionada una fotografía para seleccionar varias. Puedes compartirlas, moverlas a otra categoría o eliminar las copias.'),
+      (Icons.date_range, 'Encuentra tus fotos', 'Busca categorías por nombre y filtra las fotografías por fecha de incorporación.'),
+      (Icons.archive_outlined, 'Protege tus recuerdos', 'Exporta un respaldo ZIP desde el menú principal y guárdalo fuera de la aplicación. Restaurarlo reemplaza la biblioteca actual.'),
+    ];
+    var index = 0;
+    final done = await showDialog<bool>(context: context, barrierDismissible: false, builder: (ctx) => StatefulBuilder(builder: (ctx, update) {
+      final step = steps[index];
+      return AlertDialog(
+        title: Text(step.$2),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(step.$1, size: 64, color: Theme.of(ctx).colorScheme.primary),
+          const SizedBox(height: 20), Text(step.$3),
+          const SizedBox(height: 20), LinearProgressIndicator(value: (index + 1) / steps.length),
+          const SizedBox(height: 8), Text('${index + 1} de ${steps.length}'),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx,true), child: const Text('Omitir')),
+          if (index > 0) TextButton(onPressed: () => update(() => index--), child: const Text('Anterior')),
+          FilledButton(onPressed: () { if (index == steps.length - 1) { Navigator.pop(ctx,true); } else { update(() => index++); } }, child: Text(index == steps.length - 1 ? 'Empezar' : 'Siguiente')),
+        ],
+      );
+    }));
+    if (done == true) {
+      try { await File(pathFor('tutorial_v1.done')).writeAsString('1', flush: true); }
+      on FileSystemException { if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No se pudo guardar la preferencia del tutorial'))); }
+    }
   }
   Future<void> save() async {
     await store!.save(categories);
@@ -221,7 +258,7 @@ class _LibraryPageState extends State<LibraryPage> {
   Widget build(BuildContext context) {
     final c = current;
     return Scaffold(
-      appBar: AppBar(leading: c == null ? null : IconButton(icon: const Icon(Icons.arrow_back), onPressed: busy ? null : () => setState(() { active = null; selected.clear(); })), title: Text(c == null ? 'Mis categorías' : selected.isEmpty ? c['name'] as String : '${selected.length} seleccionadas'), actions: c == null ? [IconButton(tooltip: 'Almacenamiento', onPressed: busy ? null : storageInfo, icon: const Icon(Icons.storage)), IconButton(tooltip: 'Buscar categorías', onPressed: busy ? null : searchCategories, icon: const Icon(Icons.search)), PopupMenuButton<String>(enabled: !busy && error == null, tooltip: 'Copias de seguridad', onSelected: (v) { if (v == 'export') { exportBackup(); } else { restoreBackup(); } }, itemBuilder: (_) => const [PopupMenuItem(value: 'export', child: Text('Exportar respaldo')), PopupMenuItem(value: 'restore', child: Text('Restaurar respaldo'))])] : [
+      appBar: AppBar(leading: c == null ? null : IconButton(icon: const Icon(Icons.arrow_back), onPressed: busy ? null : () => setState(() { active = null; selected.clear(); })), title: Text(c == null ? 'Mis categorías' : selected.isEmpty ? c['name'] as String : '${selected.length} seleccionadas'), actions: c == null ? [IconButton(tooltip: 'Cómo usar la aplicación', onPressed: busy || error != null ? null : showTutorial, icon: const Icon(Icons.help_outline)), IconButton(tooltip: 'Almacenamiento', onPressed: busy ? null : storageInfo, icon: const Icon(Icons.storage)), IconButton(tooltip: 'Buscar categorías', onPressed: busy ? null : searchCategories, icon: const Icon(Icons.search)), PopupMenuButton<String>(enabled: !busy && error == null, tooltip: 'Copias de seguridad', onSelected: (v) { if (v == 'export') { exportBackup(); } else { restoreBackup(); } }, itemBuilder: (_) => const [PopupMenuItem(value: 'export', child: Text('Exportar respaldo')), PopupMenuItem(value: 'restore', child: Text('Restaurar respaldo'))])] : [
         IconButton(tooltip: dateFilter == null ? 'Filtrar por fecha de incorporación' : 'Quitar filtro de fecha', onPressed: busy ? null : dateFilter == null ? filterDates : () => setState(() { dateFilter = null; selected.clear(); }), icon: Icon(dateFilter == null ? Icons.date_range : Icons.filter_alt_off)),
         IconButton(tooltip: 'Cambiar orden de fotos', onPressed: busy ? null : () => setState(() => newestFirst = !newestFirst), icon: const Icon(Icons.sort)),
         if (selected.isNotEmpty && categories.length > 1) IconButton(tooltip: 'Mover seleccionadas', onPressed: busy ? null : moveSelected, icon: const Icon(Icons.drive_file_move_outline)),
