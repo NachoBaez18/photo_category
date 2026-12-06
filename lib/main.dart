@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'library_store.dart';
+import 'backup_service.dart';
 
 void main() => runApp(const PhotoApp());
 class PhotoApp extends StatelessWidget {
@@ -118,11 +119,42 @@ class _LibraryPageState extends State<LibraryPage> {
     if (names.isEmpty) return;
     await run(() async { await Share.shareXFiles(names.map((n) => XFile(pathFor(n))).toList()); });
   }
+  Future<void> exportBackup([Map<String,dynamic>? category]) async {
+    await run(() async {
+      final saved = await BackupService.export(root!, category == null ? categories : [category]);
+      if (saved && mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Respaldo guardado')));
+    });
+  }
+  Future<void> restoreBackup() async {
+    await run(() async {
+      final backup = await BackupService.pick();
+      if (backup == null || !mounted) return;
+      final approved = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+        title: const Text('Restaurar respaldo'),
+        content: Text('Se reemplazarán las categorías y fotos actuales por ${backup.categories.length} categorías y ${backup.photos.length} fotos del respaldo.'),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx,false), child: const Text('Cancelar')), FilledButton(onPressed: () => Navigator.pop(ctx,true), child: const Text('Restaurar'))],
+      ));
+      if (approved != true) return;
+      final old = categories.expand((c) => (c['photos'] as List).cast<String>()).toList();
+      final created = await backup.stage(root!);
+      try { await store!.save(backup.categories); }
+      catch (_) {
+        for (final name in created) { await File(pathFor(name)).delete(); }
+        rethrow;
+      }
+      categories.clear(); categories.addAll(backup.categories); active = null; selected.clear();
+      for (final name in old) {
+        try { final file = File(pathFor(name)); if (await file.exists()) await file.delete(); } on FileSystemException { /* Keep orphan rather than risk restored data. */ }
+      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Respaldo restaurado')));
+    });
+  }
   @override
   Widget build(BuildContext context) {
     final c = current;
     return Scaffold(
-      appBar: AppBar(leading: c == null ? null : IconButton(icon: const Icon(Icons.arrow_back), onPressed: busy ? null : () => setState(() { active = null; selected.clear(); })), title: Text(c == null ? 'Mis categorías' : selected.isEmpty ? c['name'] as String : '${selected.length} seleccionadas'), actions: c == null ? [] : [
+      appBar: AppBar(leading: c == null ? null : IconButton(icon: const Icon(Icons.arrow_back), onPressed: busy ? null : () => setState(() { active = null; selected.clear(); })), title: Text(c == null ? 'Mis categorías' : selected.isEmpty ? c['name'] as String : '${selected.length} seleccionadas'), actions: c == null ? [PopupMenuButton<String>(enabled: !busy && error == null, tooltip: 'Copias de seguridad', onSelected: (v) { if (v == 'export') { exportBackup(); } else { restoreBackup(); } }, itemBuilder: (_) => const [PopupMenuItem(value: 'export', child: Text('Exportar respaldo')), PopupMenuItem(value: 'restore', child: Text('Restaurar respaldo'))])] : [
+        IconButton(tooltip: 'Exportar categoría', onPressed: busy ? null : () => exportBackup(c), icon: const Icon(Icons.archive_outlined)),
         IconButton(tooltip: 'Seleccionar todo', onPressed: busy ? null : () => setState(() => selected.addAll(photos.cast<String>())), icon: const Icon(Icons.select_all)),
         IconButton(tooltip: 'Compartir', onPressed: busy ? null : share, icon: const Icon(Icons.share)),
         if (selected.isNotEmpty) IconButton(tooltip: 'Eliminar', onPressed: busy ? null : removePhotos, icon: const Icon(Icons.delete_outline)),
