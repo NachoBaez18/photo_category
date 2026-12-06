@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
 
@@ -26,7 +27,7 @@ class BackupService {
       fileName: 'photo_category_$stamp.zip',
       type: FileType.custom,
       allowedExtensions: ['zip'],
-      bytes: bytes,
+      bytes: Uint8List.fromList(bytes),
     );
     return result != null;
   }
