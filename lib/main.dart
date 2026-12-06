@@ -27,7 +27,7 @@ class LibraryPage extends StatefulWidget {
 }
 class _LibraryPageState extends State<LibraryPage> {
   final categories = <Map<String,dynamic>>[];
-  final icons = [Icons.folder, Icons.favorite, Icons.work, Icons.flight, Icons.description, Icons.pets, Icons.restaurant, Icons.school, Icons.card_giftcard, Icons.child_friendly, Icons.celebration, Icons.local_florist, Icons.business_center, Icons.business, Icons.water_drop, Icons.wine_bar, Icons.church, Icons.cake, Icons.favorite_border, Icons.volunteer_activism];
+  final icons = [Icons.folder, Icons.favorite, Icons.work, Icons.flight, Icons.description, Icons.pets, Icons.restaurant, Icons.school, Icons.card_giftcard, Icons.child_friendly, Icons.celebration, Icons.local_florist, Icons.business_center, Icons.business, Icons.water_drop, Icons.wine_bar, Icons.church, Icons.cake, Icons.favorite_border, Icons.volunteer_activism, Icons.toys, Icons.stars, Icons.auto_awesome, Icons.local_florist_outlined, Icons.emoji_events, Icons.music_note, Icons.diamond, Icons.rocket_launch, Icons.pets_outlined, Icons.child_care, Icons.campaign, Icons.storefront, Icons.handshake, Icons.local_cafe, Icons.shopping_bag, Icons.photo_camera];
   Directory? root;
   LibraryStore? store;
   String? active;
@@ -135,16 +135,18 @@ class _LibraryPageState extends State<LibraryPage> {
     final controller = TextEditingController(text: category?['name'] as String? ?? '');
     int chosen = category?['icon'] as int? ?? 0;
     int color = category?['color'] as int? ?? 0;
-    final ok = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, update) => AlertDialog(
-      title: Text(category == null ? 'Nueva categoría' : 'Editar categoría'),
-      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        TextField(controller: controller, autofocus: true, maxLength: 60, decoration: const InputDecoration(labelText: 'Nombre')),
-        Wrap(children: List.generate(icons.length, (i) => ChoiceChip(label: Icon(icons[i]), selected: chosen == i, onSelected: (_) => update(() => chosen = i)))),
-        const Text('Color'),
-        Wrap(children: List.generate(palette.length, (i) => ChoiceChip(label: Icon(Icons.circle, color: palette[i]), selected: color == i, onSelected: (_) => update(() => color = i)))),
+    final ok = await Navigator.push<bool>(context, MaterialPageRoute(builder: (ctx) => StatefulBuilder(builder: (ctx, update) => Scaffold(
+      appBar: AppBar(title: Text(category == null ? 'Nueva categoría' : 'Editar categoría')),
+      body: SafeArea(child: ListView(padding: const EdgeInsets.all(20), children: [
+        TextField(controller: controller, maxLength: 60, decoration: const InputDecoration(labelText: 'Nombre de categoría', border: OutlineInputBorder())),
+        const SizedBox(height: 20), Text('Icono', style: Theme.of(ctx).textTheme.titleLarge),
+        Wrap(spacing: 8, runSpacing: 8, children: List.generate(icons.length, (i) => ChoiceChip(label: Icon(icons[i], color: palette[color]), selected: chosen == i, onSelected: (_) => update(() => chosen = i)))),
+        const SizedBox(height: 24), Text('Color', style: Theme.of(ctx).textTheme.titleLarge),
+        Wrap(spacing: 8, runSpacing: 8, children: List.generate(palette.length, (i) => ChoiceChip(label: Icon(Icons.circle, color: palette[i]), selected: color == i, onSelected: (_) => update(() => color = i)))),
+        const SizedBox(height: 28),
+        FilledButton(onPressed: () { if (controller.text.trim().isNotEmpty) Navigator.pop(ctx,true); }, child: const Text('Guardar categoría')),
       ])),
-      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')), FilledButton(onPressed: () { if (controller.text.trim().isNotEmpty) Navigator.pop(ctx, true); }, child: const Text('Guardar'))],
-    )));
+    ))));
     final name = controller.text.trim(); controller.dispose();
     if (ok != true || !mounted) return;
     await run(() async {
@@ -214,16 +216,6 @@ class _LibraryPageState extends State<LibraryPage> {
       selected.clear();
     });
   }
-  Future<void> searchCategories() async {
-    final result = await showDialog<String>(context: context, builder: (ctx) {
-      var value = query;
-      return AlertDialog(title: const Text('Buscar categorías'), content: TextFormField(initialValue: query, autofocus: true, onChanged: (v) => value = v, onFieldSubmitted: (v) => Navigator.pop(ctx,v), decoration: const InputDecoration(hintText: 'Nombre de categoría')), actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx,''), child: const Text('Limpiar')),
-        FilledButton(onPressed: () => Navigator.pop(ctx,value), child: const Text('Buscar')),
-      ]);
-    });
-    if (result != null && mounted) setState(() => query = result.trim());
-  }
   Future<void> exportBackup([Map<String,dynamic>? category]) async {
     await run(() async {
       final saved = await BackupService.export(root!, category == null ? categories : [category]);
@@ -268,30 +260,57 @@ class _LibraryPageState extends State<LibraryPage> {
   Widget build(BuildContext context) {
     final c = current;
     return Scaffold(
-      appBar: AppBar(leading: c == null ? null : IconButton(icon: const Icon(Icons.arrow_back), onPressed: busy ? null : () => setState(() { active = null; selected.clear(); dateFilter = null; })), title: Text(c == null ? 'Mis categorías' : selected.isEmpty ? c['name'] as String : '${selected.length} seleccionadas'), actions: c == null ? [IconButton(tooltip: 'Cómo usar la aplicación', onPressed: busy || error != null ? null : showTutorial, icon: const Icon(Icons.help_outline)), IconButton(tooltip: 'Almacenamiento', onPressed: busy ? null : storageInfo, icon: const Icon(Icons.storage)), IconButton(tooltip: 'Buscar categorías', onPressed: busy ? null : searchCategories, icon: const Icon(Icons.search)), PopupMenuButton<String>(enabled: !busy && error == null, tooltip: 'Copias de seguridad', onSelected: (v) { if (v == 'export') { exportBackup(); } else { restoreBackup(); } }, itemBuilder: (_) => const [PopupMenuItem(value: 'export', child: Text('Exportar respaldo')), PopupMenuItem(value: 'restore', child: Text('Restaurar respaldo'))])] : [
-        IconButton(tooltip: dateFilter == null ? 'Filtrar por fecha de incorporación' : 'Quitar filtro de fecha', onPressed: busy ? null : dateFilter == null ? filterDates : () => setState(() { dateFilter = null; selected.clear(); }), icon: Icon(dateFilter == null ? Icons.date_range : Icons.filter_alt_off)),
-        IconButton(tooltip: 'Cambiar orden de fotos', onPressed: busy ? null : () => setState(() => newestFirst = !newestFirst), icon: const Icon(Icons.sort)),
-        if (selected.isNotEmpty && categories.length > 1) IconButton(tooltip: 'Mover seleccionadas', onPressed: busy ? null : moveSelected, icon: const Icon(Icons.drive_file_move_outline)),
-        IconButton(tooltip: 'Exportar categoría', onPressed: busy ? null : () => exportBackup(c), icon: const Icon(Icons.archive_outlined)),
-        IconButton(tooltip: 'Seleccionar todo', onPressed: busy ? null : () => setState(() => selected.addAll(visiblePhotos.cast<String>())), icon: const Icon(Icons.select_all)),
-        IconButton(tooltip: 'Compartir', onPressed: busy ? null : share, icon: const Icon(Icons.share)),
-        if (selected.isNotEmpty) IconButton(tooltip: 'Eliminar', onPressed: busy ? null : removePhotos, icon: const Icon(Icons.delete_outline)),
-      ]),
+      appBar: AppBar(
+        leading: c == null ? null : IconButton(icon: const Icon(Icons.arrow_back), onPressed: busy ? null : () => setState(() { active = null; selected.clear(); dateFilter = null; })),
+        title: Text(c == null ? 'Mis categorías' : c['name'] as String, maxLines: 2, overflow: TextOverflow.ellipsis),
+        toolbarHeight: 72,
+        actions: [PopupMenuButton<String>(enabled: !busy && error == null, onSelected: (v) {
+          switch (v) {
+            case 'help': showTutorial(); break;
+            case 'storage': storageInfo(); break;
+            case 'export': exportBackup(c); break;
+            case 'restore': restoreBackup(); break;
+            case 'date': filterDates(); break;
+            case 'clearDate': setState(() { dateFilter = null; selected.clear(); }); break;
+            case 'sort': setState(() => newestFirst = !newestFirst); break;
+          }
+        }, itemBuilder: (_) => c == null ? const [
+          PopupMenuItem(value: 'help', child: Text('Cómo usar la aplicación')),
+          PopupMenuItem(value: 'storage', child: Text('Almacenamiento')),
+          PopupMenuItem(value: 'export', child: Text('Exportar respaldo')),
+          PopupMenuItem(value: 'restore', child: Text('Restaurar respaldo')),
+        ] : [
+          PopupMenuItem(value: dateFilter == null ? 'date' : 'clearDate', child: Text(dateFilter == null ? 'Filtrar por fecha' : 'Quitar filtro de fecha')),
+          const PopupMenuItem(value: 'sort', child: Text('Cambiar orden de fotos')),
+          const PopupMenuItem(value: 'export', child: Text('Exportar categoría')),
+        ])],
+      ),
       body: error != null ? Center(child: Text(error!)) : busy ? const Center(child: CircularProgressIndicator()) : c == null ?
-        visibleCategories.isEmpty ? Center(child: Text(query.isEmpty ? 'Crea tu primera categoría' : 'No hay categorías que coincidan')) : GridView.builder(padding: const EdgeInsets.all(16), gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, crossAxisSpacing: 12, mainAxisSpacing: 12, childAspectRatio: 1.25), itemCount: visibleCategories.length, itemBuilder: (ctx,i) {
+        Column(children: [
+          Padding(padding: const EdgeInsets.fromLTRB(16,8,16,4), child: TextFormField(initialValue: query, onChanged: (v) => setState(() => query = v), decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Buscar categorías', border: OutlineInputBorder()))),
+          Expanded(child: visibleCategories.isEmpty ? Center(child: Text(query.isEmpty ? 'Crea tu primera categoría' : 'No hay categorías que coincidan')) : GridView.builder(padding: const EdgeInsets.all(16), gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, crossAxisSpacing: 12, mainAxisSpacing: 12, childAspectRatio: 0.85), itemCount: visibleCategories.length, itemBuilder: (ctx,i) {
           final item = visibleCategories[i];
           return Card(child: InkWell(onTap: () => setState(() { active = item['id'] as String; dateFilter = null; selected.clear(); }), child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [Icon(icons[item['icon'] as int], size: 30, color: palette[(item['color'] as int? ?? 0).clamp(0, palette.length - 1).toInt()]), const Spacer(), PopupMenuButton<String>(onSelected: (v) { if(v == 'edit') { edit(item); } else { removeCategory(item); } }, itemBuilder: (_) => const [PopupMenuItem(value:'edit',child:Text('Editar')),PopupMenuItem(value:'delete',child:Text('Eliminar'))])]),
-            const Spacer(), Text(item['name'] as String, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium), Text('${(item['photos'] as List).length} fotos'),
+            const Spacer(), Text(item['name'] as String, maxLines: 3, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium), Text('${(item['photos'] as List).length} fotos'),
           ]))));
-        }) : visiblePhotos.isEmpty ? Center(child: Text(dateFilter == null ? 'Agrega fotografías a esta categoría' : 'No hay fotos en estas fechas')) : GridView.builder(padding: const EdgeInsets.all(8), gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, crossAxisSpacing: 4, mainAxisSpacing: 4), itemCount: visiblePhotos.length, itemBuilder: (ctx,i) {
+        }))]) : Column(children: [
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Wrap(spacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            if (selected.isNotEmpty) Text('${selected.length} seleccionadas'),
+            IconButton(tooltip: 'Seleccionar todo', onPressed: () => setState(() => selected.addAll(visiblePhotos.cast<String>())), icon: const Icon(Icons.select_all)),
+            IconButton(tooltip: 'Compartir', onPressed: share, icon: const Icon(Icons.share)),
+            if (selected.isNotEmpty && categories.length > 1) IconButton(tooltip: 'Mover', onPressed: moveSelected, icon: const Icon(Icons.drive_file_move_outline)),
+            if (selected.isNotEmpty) IconButton(tooltip: 'Eliminar', onPressed: removePhotos, icon: const Icon(Icons.delete_outline)),
+            if (selected.isNotEmpty) IconButton(tooltip: 'Cancelar selección', onPressed: () => setState(selected.clear), icon: const Icon(Icons.close)),
+          ])),
+          Expanded(child: visiblePhotos.isEmpty ? Center(child: Text(dateFilter == null ? 'Agrega fotografías a esta categoría' : 'No hay fotos en estas fechas')) : GridView.builder(padding: const EdgeInsets.all(8), gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, crossAxisSpacing: 4, mainAxisSpacing: 4), itemCount: visiblePhotos.length, itemBuilder: (ctx,i) {
           final name = visiblePhotos[i] as String;
           void toggle() => setState(() { if (!selected.add(name)) selected.remove(name); });
           return GestureDetector(onLongPress: toggle, onTap: () { if (selected.isNotEmpty) { toggle(); } else { Navigator.push(context, MaterialPageRoute<void>(builder: (_) => Scaffold(appBar: AppBar(), body: Center(child: InteractiveViewer(child: Image.file(File(pathFor(name)))))))); } }, child: Stack(fit: StackFit.expand, children: [
             Image.file(File(pathFor(name)), fit: BoxFit.cover, cacheWidth: 400, errorBuilder: (_,__,___) => const Icon(Icons.broken_image)),
             if (selected.contains(name)) const Align(alignment: Alignment.topRight, child: Icon(Icons.check_circle, color: Colors.lightBlueAccent)),
           ]));
-        }),
+        }))]),
       floatingActionButton: busy || error != null ? null : FloatingActionButton.extended(onPressed: c == null ? () => edit() : () => showModalBottomSheet<void>(context: context, builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
         ListTile(leading: const Icon(Icons.camera_alt), title: const Text('Tomar fotografía'), onTap: () { Navigator.pop(ctx); add(true); }),
         ListTile(leading: const Icon(Icons.photo_library), title: const Text('Importar desde galería'), onTap: () { Navigator.pop(ctx); add(false); }),
